@@ -178,7 +178,7 @@ taskloom/
 | `TAVILY_API_KEY` | Optional | Tavily as search fallback |
 | `FRONTEND_URL` | ✅ | Frontend URL for CORS |
 
-*At least one LLM provider is require
+*At least one LLM provider is required.
 
 ---
 
