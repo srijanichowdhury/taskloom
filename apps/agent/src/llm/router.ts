@@ -57,15 +57,16 @@ export class LLMRouter {
   /**
    * Returns providers ordered: preferred first, then others, skipping rate-limited ones.
    */
-  private getOrderedProviders(): ProviderState[] {
+  private getOrderedProviders(preferred?: LLMProvider): ProviderState[] {
     const now = Date.now();
+    const targetPreferred = preferred ?? this.preferredProvider;
     const all = Array.from(this.providers.entries());
 
     // Sort: preferred first, then by fewest failures, skip currently rate-limited
     return all
       .sort(([aKey], [bKey]) => {
-        if (aKey === this.preferredProvider) return -1;
-        if (bKey === this.preferredProvider) return 1;
+        if (aKey === targetPreferred) return -1;
+        if (bKey === targetPreferred) return 1;
         return 0;
       })
       .map(([, state]) => state)
@@ -77,8 +78,19 @@ export class LLMRouter {
       });
   }
 
+  private resolveModelForProvider(provider: BaseLLMProvider, requestedModel: string): string {
+    const lower = (requestedModel || '').toLowerCase();
+    if (provider.providerName === 'gemini' && !lower.startsWith('gemini')) {
+      return provider.defaultModel;
+    }
+    if (provider.providerName === 'openai' && lower.startsWith('gemini')) {
+      return provider.defaultModel;
+    }
+    return requestedModel || provider.defaultModel;
+  }
+
   async complete(options: LLMCallOptions): Promise<LLMResponse> {
-    const ordered = this.getOrderedProviders();
+    const ordered = this.getOrderedProviders(options.preferredProvider);
     const errors: string[] = [];
     const now = Date.now();
 
@@ -93,9 +105,14 @@ export class LLMRouter {
         if (ordered.length > 1) continue;
       }
 
+      const resolvedModel = this.resolveModelForProvider(state.provider, options.model);
+
       try {
-        console.log(`[LLMRouter] Attempting ${providerName} with model ${options.model}`);
-        const result = await state.provider.complete(options);
+        console.log(`[LLMRouter] Attempting ${providerName} with model ${resolvedModel}`);
+        const result = await state.provider.complete({
+          ...options,
+          model: resolvedModel,
+        });
         // Success — reset failure count
         state.consecutiveFailures = 0;
         state.rateLimitedUntil = null;

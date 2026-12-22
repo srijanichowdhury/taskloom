@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createRun } from '@/lib/api';
+import { createRun, checkBackendHealth, HealthStatus } from '@/lib/api';
 import { LLMProvider } from '@taskloom/shared';
 import CustomSelect, { SelectOption } from './CustomSelect';
 import AuthModal from './AuthModal';
 import { useAuth } from '@/context/AuthContext';
 import {
   Zap,
-  Play,
   Sparkles,
   ArrowRight,
   Container,
@@ -25,7 +24,7 @@ import {
 
 const EXAMPLE_GOALS = [
   'Write a Python function to find all prime numbers up to N using the Sieve of Eratosthenes, test it, and explain the time complexity.',
-  'Search for the latest developments in quantum computing in 2025 and summarize the top 3 breakthroughs.',
+  'Search for the latest developments in quantum computing and summarize the top 3 breakthroughs.',
   'Write and run a JavaScript program that implements a binary search tree with insert, search, and in-order traversal.',
   'Fetch the current Bitcoin price from a public API and calculate how much $1000 invested 1 year ago would be worth today.',
 ];
@@ -36,14 +35,15 @@ const PROVIDER_OPTIONS: SelectOption[] = [
 ];
 
 const MODEL_OPTIONS: Record<LLMProvider, SelectOption[]> = {
-  openai: [
-    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast, cheap)' },
-    { value: 'gpt-4o', label: 'GPT-4o (Powerful)' },
-  ],
   gemini: [
-    { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Recommended)', badge: 'Fastest' },
-    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (Fast)' },
-    { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro (Powerful)' },
+    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)', badge: 'Fastest' },
+    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Complex Reasoning)' },
+    { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
+  ],
+  openai: [
+    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast, cheap)', badge: 'Low Cost' },
+    { value: 'gpt-4o', label: 'GPT-4o (Powerful)' },
   ],
 };
 
@@ -51,13 +51,26 @@ export default function GoalInput() {
   const router = useRouter();
   const [goal, setGoal] = useState('');
   const [provider, setProvider] = useState<LLMProvider>('gemini');
-  const [model, setModel] = useState('gemini-3.6-flash');
+  const [model, setModel] = useState('gemini-2.5-flash');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [backendOffline, setBackendOffline] = useState(false);
 
   const { user, guestRunCount, maxGuestRuns, isGuestQuotaExceeded, incrementGuestRunCount } = useAuth();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    checkBackendHealth()
+      .then(data => {
+        setHealth(data);
+        setBackendOffline(false);
+      })
+      .catch(() => {
+        setBackendOffline(true);
+      });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,7 +220,7 @@ export default function GoalInput() {
           </div>
 
           {/* Provider + Model Custom Dropdowns */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
+          <div className="provider-model-grid" style={{ marginBottom: '24px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#94a3b8', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Provider
@@ -236,6 +249,36 @@ export default function GoalInput() {
               />
             </div>
           </div>
+
+          {/* Backend Connection Status */}
+          {backendOffline && (
+            <div
+              style={{
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                borderRadius: '12px',
+                padding: '12px 16px',
+                color: '#fcd34d',
+                fontSize: '13px',
+                marginBottom: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+              }}
+            >
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <span>Agent backend is currently unreachable or waking up. Please ensure the agent server is running.</span>
+            </div>
+          )}
+
+          {health && health.status === 'ok' && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', fontSize: '12px', color: '#94a3b8' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#6ee7b7' }}>
+                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+                Agent Engine Online · Providers: {health.providers.join(', ') || 'configured'}
+              </span>
+            </div>
+          )}
 
           {/* Error */}
           {error && (

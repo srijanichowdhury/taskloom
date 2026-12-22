@@ -90,9 +90,22 @@ export interface CreateRunResponse {
   status: RunStatus;
 }
 
+export interface RunStats {
+  total_runs: number;
+  completed_runs: number;
+  failed_runs: number;
+  running_runs: number;
+  cancelled_runs: number;
+  total_cost_usd: number;
+  total_tokens: number;
+}
+
 export interface GetRunsResponse {
   runs: AgentRun[];
   total: number;
+  limit?: number;
+  offset?: number;
+  stats?: RunStats;
 }
 
 // ── WebSocket Event Payloads ──────────────────────────────────

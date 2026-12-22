@@ -63,6 +63,7 @@ export class AgentPlanner {
       model: options.model,
       temperature: 0.1, // Low temp for consistent JSON output
       maxTokens: 2048,
+      preferredProvider: options.preferredProvider,
     });
 
     const decision = this.parseDecision(llmResponse.content);
@@ -118,7 +119,7 @@ export class AgentPlanner {
     return result;
   }
 
-  private parseDecision(content: string): AgentDecision {
+  parseDecision(content: string): AgentDecision {
     let cleaned = content.trim();
 
     // 1. Strip markdown fences if LLM wrapped JSON in ```json ... ```

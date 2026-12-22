@@ -2,6 +2,7 @@ import Docker from 'dockerode';
 import { ToolDefinition, ToolResult } from '@taskloom/shared';
 import { BaseTool } from './base';
 import { execFile } from 'child_process';
+import { PassThrough } from 'stream';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -110,10 +111,13 @@ export class CodeExecutionTool extends BaseTool {
         stream: true, stdin: true, stdout: true, stderr: true,
       });
 
-      let outputBuffer = '';
-      stream.on('data', (chunk: Buffer) => {
-        outputBuffer += chunk.slice(8).toString('utf8');
-      });
+      let stdoutBuffer = '';
+      let stderrBuffer = '';
+      const stdoutStream = new PassThrough();
+      const stderrStream = new PassThrough();
+      stdoutStream.on('data', (chunk: Buffer) => { stdoutBuffer += chunk.toString('utf8'); });
+      stderrStream.on('data', (chunk: Buffer) => { stderrBuffer += chunk.toString('utf8'); });
+      this.docker.modem.demuxStream(stream, stdoutStream, stderrStream);
 
       stream.write(payload);
       stream.end();
@@ -125,7 +129,8 @@ export class CodeExecutionTool extends BaseTool {
         ),
       ]);
 
-      const sandboxOutput: SandboxOutput = JSON.parse(outputBuffer.trim() || '{}');
+      const outputBuffer = stdoutBuffer.trim() || stderrBuffer.trim();
+      const sandboxOutput: SandboxOutput = JSON.parse(outputBuffer || '{}');
       const duration_ms = Date.now() - startTime;
       const cleanStdout = stripAnsi(sandboxOutput.stdout || '');
       const cleanStderr = stripAnsi(sandboxOutput.stderr || '');

@@ -30,6 +30,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const LOCAL_STORAGE_SESSION_KEY = 'taskloom_auth_session';
 const LOCAL_STORAGE_GUEST_RUNS_KEY = 'taskloom_guest_run_count';
+const LOCAL_STORAGE_GUEST_ID_KEY = 'taskloom_guest_id';
 
 export const MAX_GUEST_RUNS = 3;
 
@@ -119,13 +120,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     // Prompt user to add Google Client ID if missing
-    setError('Missing Google Client ID. Please set NEXT_PUBLIC_GOOGLE_CLIENT_ID in apps/web/.env.local');
-    alert('To authenticate with Real Google OAuth:\n\n1. Create a Web OAuth Client ID in Google Cloud Console.\n2. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-client-id in apps/web/.env.local.');
+    setError('Google OAuth is not configured for this deployment yet. Continue with Guest Mode to try Taskloom immediately.');
   };
 
   const guestSignIn = () => {
     setError(null);
-    const guestId = 'guest_' + Math.random().toString(36).substring(2, 9);
+    let guestId = '';
+    try {
+      guestId = localStorage.getItem(LOCAL_STORAGE_GUEST_ID_KEY) || '';
+    } catch {}
+    if (!guestId) {
+      guestId = 'guest_' + Math.random().toString(36).substring(2, 11);
+      try {
+        localStorage.setItem(LOCAL_STORAGE_GUEST_ID_KEY, guestId);
+      } catch {}
+    }
     const profile: UserProfile = {
       id: guestId,
       email: 'guest@taskloom.ai',

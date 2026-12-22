@@ -27,9 +27,7 @@ export function redirectToGoogleOAuth(): void {
   const redirectUri = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
 
   if (!clientId || clientId.includes('your-google-client-id')) {
-    // If Client ID is missing, inform user in console and use standard Google Auth prompt
-    alert('Please set NEXT_PUBLIC_GOOGLE_CLIENT_ID in apps/web/.env.local to enable your Google Client ID.');
-    return;
+    throw new Error('Google OAuth is not configured for this domain yet. Please use Guest Mode.');
   }
 
   const scope = encodeURIComponent('openid email profile');

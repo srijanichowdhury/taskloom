@@ -247,6 +247,47 @@ export default function LandingPage() {
         </div>
       </div>
 
+      {/* Live ReAct Pipeline Preview */}
+      <div className="glass-card" style={{ padding: '28px', marginBottom: '56px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+          <div>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#67e8f9' }}>
+              Sample Execution Trace
+            </span>
+            <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#f8fafc', margin: '4px 0 0' }}>
+              &ldquo;Compute the first 10 Fibonacci numbers in Python and verify the 10th term&rdquo;
+            </h3>
+          </div>
+          <span className="step-badge step-badge-final">Completed · $0.0004</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+          {[
+            { badge: 'thought', label: '1. Thought', text: 'I should write a Python script using execute_code to generate the sequence and print fib(10).' },
+            { badge: 'action', label: '2. Action · execute_code()', text: 'Running Python inside isolated Docker container (128MB RAM, no network).' },
+            { badge: 'observation', label: '3. Observation', text: 'stdout: [0, 1, 1, 2, 3, 5, 8, 13, 21, 34] · exit_code: 0 (24ms)' },
+            { badge: 'final', label: '4. Final Answer', text: 'Verified output delivered via Socket.IO with per-step token and USD breakdown.' },
+          ].map(item => (
+            <div
+              key={item.label}
+              style={{
+                background: 'rgba(9, 13, 22, 0.65)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: '12px',
+                padding: '14px 16px',
+              }}
+            >
+              <span className={`step-badge step-badge-${item.badge}`} style={{ marginBottom: '10px' }}>
+                {item.label}
+              </span>
+              <p style={{ fontSize: '13px', color: '#cbd5e1', margin: 0, lineHeight: 1.55 }}>
+                {item.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Feature Showcase Grid */}
       <div style={{ marginTop: '40px' }}>
         <h2 style={{ fontSize: '28px', fontWeight: 800, textAlign: 'center', color: '#f8fafc', marginBottom: '32px' }}>
@@ -257,7 +298,7 @@ export default function LandingPage() {
           {[
             { icon: <Container size={24} style={{ color: '#06b6d4' }} />, title: 'Docker Sandboxes', desc: 'Secure environment for code execution with memory & CPU limits.' },
             { icon: <Globe size={24} style={{ color: '#38bdf8' }} />, title: 'Web Search Tool', desc: 'Autonomous web research, live query searching, and summaries.' },
-            { icon: <RefreshCw size={24} style={{ color: '#c4b5fd' }} />, title: 'Auto-Failover LLM', desc: 'Seamless router supporting Gemini 3.6 Flash, 1.5 Pro, GPT-4o.' },
+            { icon: <RefreshCw size={24} style={{ color: '#c4b5fd' }} />, title: 'Auto-Failover LLM', desc: 'Seamless router supporting Gemini 2.5 Flash/Pro and OpenAI GPT-4o.' },
             { icon: <Radio size={24} style={{ color: '#34d399' }} />, title: 'Live Streaming', desc: 'Websocket streaming of thought, action, and observation steps.' },
             { icon: <DollarSign size={24} style={{ color: '#fcd34d' }} />, title: 'Cost Analytics', desc: 'Transparent token usage breakdown and USD cost tracking.' },
             { icon: <History size={24} style={{ color: '#a78bfa' }} />, title: 'Run History', desc: 'Full searchable logs, step replays, and execution traces.' },
@@ -270,6 +311,19 @@ export default function LandingPage() {
           ))}
         </div>
       </div>
+
+      {/* Footer */}
+      <footer style={{ marginTop: '64px', paddingTop: '24px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', color: '#94a3b8', fontSize: '13px' }}>
+        <span>Taskloom · Autonomous ReAct Agent Platform</span>
+        <a
+          href="https://github.com/srijanichowdhury/taskloom"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: '#c4b5fd', textDecoration: 'none', fontWeight: 500 }}
+        >
+          github.com/srijanichowdhury/taskloom
+        </a>
+      </footer>
     </div>
   );
 }

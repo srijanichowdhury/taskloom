@@ -1,11 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "rootDir": "./src",
     "outDir": "./dist",
     "paths": {
-      "@taskloom/shared": ["../../packages/shared/src/index.ts"]
+      "@taskloom/shared": ["../../packages/shared/dist/index.d.ts"]
     }
   },
-  "include": ["src", "../../packages/shared/src"],
+  "include": ["src"],
   "exclude": ["node_modules", "dist"]
 }

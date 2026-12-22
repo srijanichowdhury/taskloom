@@ -15,13 +15,15 @@ const AGENT_URL = process.env.NEXT_PUBLIC_AGENT_URL ?? 'http://localhost:3001';
 let globalSocket: Socket | null = null;
 
 function getSocket(): Socket {
-  if (!globalSocket || !globalSocket.connected) {
+  if (!globalSocket) {
     globalSocket = io(AGENT_URL, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
     });
+  } else if (globalSocket.disconnected) {
+    globalSocket.connect();
   }
   return globalSocket;
 }

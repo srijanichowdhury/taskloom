@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Sparkles, Zap, AlertCircle } from 'lucide-react';
@@ -9,10 +10,12 @@ export default function LoginPage() {
   const router = useRouter();
   const { signInWithGoogle, guestSignIn, loading, error, user } = useAuth();
 
-  // If already logged in, redirect home
-  if (user) {
-    router.push('/');
-  }
+  // If already logged in, redirect home safely inside useEffect
+  useEffect(() => {
+    if (user) {
+      router.replace('/');
+    }
+  }, [user, router]);
 
   const handleGoogle = async () => {
     try {

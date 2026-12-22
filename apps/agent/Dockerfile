@@ -2,9 +2,13 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# Install Python 3 so local code execution fallback works in cloud environments without Docker socket
+RUN apk add --no-cache python3
+
 # Copy workspace files
 COPY package.json ./
 COPY apps/agent/package.json ./apps/agent/
+COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 
 # Install dependencies

@@ -178,17 +178,17 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
 
 function parseAndCleanContent(raw: string): string {
   if (!raw) return '';
-  let str = stripAnsiCodes(raw.trim());
+  const str = stripAnsiCodes(raw.trim());
 
   // If raw string is JSON format like {"thought": "...", "final_answer": "..."} or escaped JSON
   if (str.startsWith('{') && (str.includes('"final_answer"') || str.includes('"thought"'))) {
     try {
       const parsed = JSON.parse(str);
       if (parsed.final_answer) {
-        return cleanEscapedNewlines(parsed.final_answer);
+        return stripAnsiCodes(String(parsed.final_answer));
       }
       if (parsed.thought && !parsed.action) {
-        return cleanEscapedNewlines(parsed.thought);
+        return stripAnsiCodes(String(parsed.thought));
       }
     } catch {
       // Regex extraction if JSON.parse fails
@@ -200,7 +200,7 @@ function parseAndCleanContent(raw: string): string {
     }
   }
 
-  return cleanEscapedNewlines(str);
+  return str;
 }
 
 function cleanEscapedNewlines(str: string): string {

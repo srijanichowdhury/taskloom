@@ -11,10 +11,26 @@ import { WsEvent, WsStepEvent, WsRunStatusEvent, WsToolCallEvent } from '@tasklo
 
 let io: SocketIOServer | null = null;
 
+function parseAllowedOrigins(): string[] {
+  const raw = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+  return raw
+    .split(',')
+    .map(s => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
 export function initSocketServer(httpServer: HttpServer): SocketIOServer {
+  const allowedOrigins = parseAllowedOrigins();
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
       methods: ['GET', 'POST'],
       credentials: true,
     },

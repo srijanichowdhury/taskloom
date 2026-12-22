@@ -17,6 +17,8 @@ import {
   ArrowLeft,
   LayoutDashboard,
   Zap,
+  RefreshCw,
+  Plus,
 } from 'lucide-react';
 
 interface RunTraceProps {
@@ -38,7 +40,11 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
   const [status, setStatus] = useState<RunStatus>(initialRun?.status ?? 'queued');
   const [totalCost, setTotalCost] = useState(initialRun?.total_cost_usd ?? 0);
   const [totalTokens, setTotalTokens] = useState(initialRun?.total_tokens ?? 0);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(initialRun?.error_message);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadingRun, setLoadingRun] = useState(!initialRun);
   const [cancelling, setCancelling] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to new steps
@@ -46,18 +52,41 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, []);
 
-  // Load initial data
-  useEffect(() => {
-    if (!initialRun) {
-      getRun(runId).then(data => {
+  const fetchRun = useCallback(() => {
+    setLoadingRun(true);
+    setLoadError(null);
+    getRun(runId)
+      .then(data => {
         setRun(data);
         setSteps(data.steps ?? []);
         setStatus(data.status);
         setTotalCost(data.total_cost_usd);
         setTotalTokens(data.total_tokens);
-      }).catch(console.error);
+        setErrorMessage(data.error_message);
+      })
+      .catch(err => {
+        console.error('[RunTrace] getRun error:', err);
+        setLoadError(err instanceof Error ? err.message : 'Failed to load run details');
+      })
+      .finally(() => setLoadingRun(false));
+  }, [runId]);
+
+  // Load initial data
+  useEffect(() => {
+    if (!initialRun) {
+      fetchRun();
     }
-  }, [runId, initialRun]);
+  }, [initialRun, fetchRun]);
+
+  // Live elapsed timer while running
+  useEffect(() => {
+    if (status !== 'running' && status !== 'queued') return;
+    const startMs = run?.started_at ? new Date(run.started_at).getTime() : Date.now();
+    const tick = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [status, run?.started_at]);
 
   // Socket.IO: receive live steps
   const handleStep = useCallback((step: RunStep) => {
@@ -80,6 +109,7 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
     setStatus(newStatus);
     if (meta?.total_cost_usd != null) setTotalCost(meta.total_cost_usd);
     if (meta?.total_tokens != null) setTotalTokens(meta.total_tokens);
+    if (meta?.error_message != null) setErrorMessage(meta.error_message);
     setTimeout(scrollToBottom, 100);
   }, [scrollToBottom]);
 
@@ -102,45 +132,84 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
     }
   };
 
+  // Derive live cost & tokens from steps if server hasn't finalized yet
+  const stepCostSum = steps.reduce((sum, s) => sum + (s.cost_usd ?? 0), 0);
+  const stepTokenSum = steps.reduce((sum, s) => sum + (s.prompt_tokens ?? 0) + (s.completion_tokens ?? 0), 0);
+  const displayedCost = Math.max(totalCost, stepCostSum);
+  const displayedTokens = Math.max(totalTokens, stepTokenSum);
+
+  if (loadError) {
+    return (
+      <div style={{ maxWidth: '640px', margin: '40px auto', padding: '0 24px', textAlign: 'center' }}>
+        <div className="glass-card" style={{ padding: '48px 32px' }}>
+          <AlertTriangle size={40} style={{ color: '#f87171', margin: '0 auto 16px' }} />
+          <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#f8fafc', marginBottom: '10px' }}>
+            Unable to Load Run Trace
+          </h2>
+          <p style={{ color: '#94a3b8', fontSize: '14px', marginBottom: '28px', lineHeight: 1.6 }}>
+            {loadError}
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <button onClick={fetchRun} className="btn-primary" style={{ padding: '10px 20px', fontSize: '14px' }}>
+              <RefreshCw size={15} />
+              <span>Retry</span>
+            </button>
+            <Link href="/runs" className="btn-secondary" style={{ textDecoration: 'none', padding: '10px 20px', fontSize: '14px' }}>
+              <ArrowLeft size={15} />
+              <span>Back to Dashboard</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const statusCfg = STATUS_CONFIG[status];
   const isLive = status === 'running' || status === 'queued';
+  const sortedSteps = steps.slice().sort((a, b) => a.step_index - b.step_index);
 
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto', padding: '0 24px 60px' }}>
-      {/* Back button */}
-      <div style={{ marginBottom: '20px' }}>
+      {/* Top Action Bar */}
+      <div style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <Link
           href="/runs"
           className="btn-secondary"
-          style={{ textDecoration: 'none', padding: '6px 14px', fontSize: '13px', borderRadius: '8px' }}
+          style={{ textDecoration: 'none', padding: '7px 14px', fontSize: '13px', borderRadius: '8px' }}
         >
           <ArrowLeft size={14} />
           <span>Back to Dashboard</span>
         </Link>
+
+        <Link
+          href="/"
+          className="btn-secondary"
+          style={{ textDecoration: 'none', padding: '7px 14px', fontSize: '13px', borderRadius: '8px' }}
+        >
+          <Plus size={14} />
+          <span>New Run</span>
+        </Link>
       </div>
 
       {/* Run Header */}
-      <div
-        className="glass-card"
-        style={{ padding: '28px', marginBottom: '28px' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '20px' }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+      <div className="glass-card" style={{ padding: '28px', marginBottom: '28px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: '240px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
               <div className={`status-dot ${statusCfg.dotClass}`} />
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700, color: statusCfg.color }}>
                 {statusCfg.icon}
                 <span>{statusCfg.label}</span>
               </div>
               {isLive && (
-                <span style={{ fontSize: '12px', color: '#67e8f9', background: 'rgba(6, 182, 212, 0.15)', border: '1px solid rgba(6, 182, 212, 0.3)', padding: '2px 8px', borderRadius: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Radio size={12} className="animate-pulse" />
-                  <span>Live socket</span>
+                <span style={{ fontSize: '12px', color: '#67e8f9', background: 'rgba(6, 182, 212, 0.15)', border: '1px solid rgba(6, 182, 212, 0.3)', padding: '2px 10px', borderRadius: '12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Radio size={12} />
+                  <span>Live socket · {elapsedSec}s</span>
                 </span>
               )}
             </div>
-            <h1 style={{ fontSize: '22px', fontWeight: 800, lineHeight: 1.4, color: '#f8fafc', margin: 0, letterSpacing: '-0.01em' }}>
-              {run?.goal ?? 'Loading agent goal...'}
+            <h1 style={{ fontSize: '21px', fontWeight: 800, lineHeight: 1.4, color: '#f8fafc', margin: 0, letterSpacing: '-0.01em' }}>
+              {run?.goal ?? (loadingRun ? 'Loading agent goal...' : 'Agent Run')}
             </h1>
           </div>
 
@@ -151,16 +220,17 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
               className="btn-secondary"
               onClick={handleCancel}
               disabled={cancelling}
-              style={{ flexShrink: 0 }}
+              style={{ flexShrink: 0, borderColor: 'rgba(244, 63, 94, 0.35)', color: '#fda4af' }}
             >
-              {cancelling ? 'Cancelling...' : 'Cancel Run'}
+              <Ban size={14} />
+              <span>{cancelling ? 'Cancelling...' : 'Cancel Run'}</span>
             </button>
           )}
         </div>
 
         {/* Meta row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-          <CostBadge costUsd={totalCost} tokens={totalTokens} size="sm" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+          <CostBadge costUsd={displayedCost} tokens={displayedTokens} size="sm" />
 
           <span style={{ fontSize: '13px', color: '#cbd5e1', fontWeight: 500 }}>
             {steps.length} step{steps.length !== 1 ? 's' : ''}
@@ -196,12 +266,12 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
             <div className="progress-bar-track">
               <div
                 className="progress-bar-fill"
-                style={{ width: `${Math.min((steps.length / 15) * 100, 95)}%` }}
+                style={{ width: `${Math.max(8, Math.min((steps.length / 15) * 100, 95))}%` }}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px' }}>
               <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                Executing step {steps.length} / max 15 iterations
+                Step events streamed: {steps.length}
               </span>
               <span style={{ fontSize: '12px', color: '#c4b5fd' }}>
                 Streaming live thoughts...
@@ -211,7 +281,7 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
         )}
 
         {/* Error message */}
-        {status === 'failed' && run?.error_message && (
+        {status === 'failed' && errorMessage && (
           <div
             style={{
               marginTop: '20px',
@@ -227,7 +297,28 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
             }}
           >
             <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-            <span>{run.error_message}</span>
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Cancelled banner */}
+        {status === 'cancelled' && (
+          <div
+            style={{
+              marginTop: '20px',
+              background: 'rgba(148, 163, 184, 0.1)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              borderRadius: '12px',
+              padding: '12px 16px',
+              fontSize: '13.5px',
+              color: '#cbd5e1',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <Ban size={16} style={{ flexShrink: 0, color: '#94a3b8' }} />
+            <span>This run was cancelled before completion.</span>
           </div>
         )}
       </div>
@@ -235,26 +326,16 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
       {/* Steps list */}
       <div>
         {steps.length === 0 && isLive && (
-          <div
-            style={{
-              textAlign: 'center',
-              padding: '60px 20px',
-              color: '#cbd5e1',
-            }}
-          >
+          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#cbd5e1' }}>
             <div className="spinner" style={{ margin: '0 auto 16px', width: '32px', height: '32px' }} />
             <p style={{ fontSize: '16px', fontWeight: 600, color: '#f8fafc' }}>Agent environment starting...</p>
             <p style={{ fontSize: '14px', color: '#94a3b8', marginTop: '6px' }}>Planning steps and spawning sandbox tools</p>
           </div>
         )}
 
-        {steps
-          .slice()
-          .sort((a, b) => a.step_index - b.step_index)
-          .map((step, i) => (
-            <StepCard key={step.id} step={step} index={i} />
-          ))
-        }
+        {sortedSteps.map((step, i) => (
+          <StepCard key={step.id} step={step} index={i} />
+        ))}
 
         <div ref={bottomRef} />
       </div>
@@ -283,17 +364,27 @@ export default function RunTrace({ runId, initialRun }: RunTraceProps) {
               </p>
             </div>
             <p style={{ fontSize: '14px', color: '#cbd5e1', margin: 0 }}>
-              Finished in {steps.length} steps · Total cost: {formatCost(totalCost)} ({formatTokens(totalTokens)} tokens)
+              Finished in {steps.length} steps · Total cost: {formatCost(displayedCost)} ({formatTokens(displayedTokens)} tokens)
             </p>
           </div>
-          <Link
-            href="/runs"
-            className="btn-primary"
-            style={{ textDecoration: 'none', padding: '10px 20px', fontSize: '14px', borderRadius: '10px' }}
-          >
-            <LayoutDashboard size={16} />
-            <span>Dashboard</span>
-          </Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Link
+              href="/"
+              className="btn-secondary"
+              style={{ textDecoration: 'none', padding: '10px 18px', fontSize: '14px', borderRadius: '10px' }}
+            >
+              <Plus size={16} />
+              <span>New Run</span>
+            </Link>
+            <Link
+              href="/runs"
+              className="btn-primary"
+              style={{ textDecoration: 'none', padding: '10px 20px', fontSize: '14px', borderRadius: '10px' }}
+            >
+              <LayoutDashboard size={16} />
+              <span>Dashboard</span>
+            </Link>
+          </div>
         </div>
       )}
     </div>

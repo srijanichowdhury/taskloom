@@ -10,6 +10,7 @@ export interface LLMCallOptions {
   model: string;
   temperature?: number;
   maxTokens?: number;
+  preferredProvider?: LLMProvider;
 }
 
 export abstract class BaseLLMProvider {
@@ -55,10 +56,13 @@ export const COST_TABLE: Record<string, { prompt: number; completion: number }> 
   'gpt-4o':              { prompt: 2.50,  completion: 10.00 },
   'gpt-4o-mini':         { prompt: 0.15,  completion: 0.60  },
   'gpt-4-turbo':         { prompt: 10.00, completion: 30.00 },
+  'gemini-2.5-flash':    { prompt: 0.15,  completion: 0.60  },
+  'gemini-2.5-pro':      { prompt: 1.25,  completion: 10.00 },
+  'gemini-2.0-flash':    { prompt: 0.10,  completion: 0.40  },
   'gemini-3.6-flash':    { prompt: 0.10,  completion: 0.40  },
   'gemini-3.5-flash':    { prompt: 0.10,  completion: 0.40  },
   'gemini-1.5-flash':    { prompt: 0.075, completion: 0.30  },
-  'gemini-1.5-pro':      { prompt: 3.50,  completion: 10.50 },
+  'gemini-1.5-pro':      { prompt: 1.25,  completion: 5.00  },
 };
 
 export function calculateCost(model: string, usage: Omit<LLMUsage, 'cost_usd'>): number {

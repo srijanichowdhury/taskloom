@@ -46,6 +46,7 @@ export interface StartRunOptions {
   userId?: string;
   llmProvider?: LLMProvider;
   model?: string;
+  isCancelled?: () => boolean;
 }
 
 export interface AgentRunResult {
@@ -80,7 +81,8 @@ export class AgentLoop {
   }
 
   async run(options: StartRunOptions): Promise<AgentRunResult> {
-    const { goal, userId, llmProvider = 'openai', model = 'gpt-4o-mini' } = options;
+    const { goal, userId, llmProvider = 'openai', model = 'gpt-4o-mini', isCancelled } = options;
+    const checkCancelled = () => Boolean(isCancelled?.());
 
     // 1. Use existing run ID or create DB record
     let runId: string;
@@ -129,13 +131,14 @@ export class AgentLoop {
     conversationHistory.push({ role: 'user', content: `Goal: ${goal}` });
 
     // 4. Main agent loop
-    while (state.step_index < MAX_ITERATIONS && state.phase !== 'done' && state.phase !== 'failed') {
+    while (state.step_index < MAX_ITERATIONS && state.phase !== 'done' && state.phase !== 'failed' && !checkCancelled()) {
       state.step_index++;
       let stepSucceeded = false;
       let lastError: string | undefined;
 
       // Retry loop for transient LLM errors
       for (let attempt = 0; attempt < MAX_RETRIES_PER_STEP; attempt++) {
+        if (checkCancelled()) break;
         try {
           // ── PLAN/REFLECT PHASE: Call LLM ─────────────────────
           const thoughtStep = await createRunStep({
@@ -160,8 +163,9 @@ export class AgentLoop {
             { model, maxIterations: MAX_ITERATIONS, preferredProvider: llmProvider }
           );
 
-          // Update thought step with real content
+          // Update thought step with real content in DB as well as live socket
           await updateRunStep(thoughtStep.id, {
+            content: decision.thought,
             status: 'completed',
             prompt_tokens: llmResponse.usage.prompt_tokens,
             completion_tokens: llmResponse.usage.completion_tokens,
@@ -182,6 +186,15 @@ export class AgentLoop {
           totalCostUsd += llmResponse.usage.cost_usd;
           totalTokens += llmResponse.usage.total_tokens;
 
+          // Emit live cost/token update during the run
+          emitRunStatus({
+            event: 'run_status',
+            run_id: runId,
+            status: 'running',
+            total_cost_usd: totalCostUsd,
+            total_tokens: totalTokens,
+          });
+
           const updatedThoughtStep: RunStep = {
             ...thoughtStep,
             content: decision.thought,
@@ -192,6 +205,8 @@ export class AgentLoop {
           };
           state.steps.push(updatedThoughtStep);
           emitStep({ event: 'step', run_id: runId, step: updatedThoughtStep });
+
+          if (checkCancelled()) break;
 
           // ── FINAL ANSWER: Done ───────────────────────────────
           if (decision.action === 'final_answer') {
@@ -273,7 +288,8 @@ export class AgentLoop {
           const updatedToolCall = {
             ...toolCallRecord,
             status: (toolResult.success ? 'completed' : 'failed') as 'completed' | 'failed',
-            output: { result: toolResult.output },
+            output: { result: toolResult.output, error: toolResult.error },
+            error_message: toolResult.error,
             duration_ms: toolResult.duration_ms,
           };
           emitToolCall({ event: 'tool_call', run_id: runId, tool_call: updatedToolCall });
@@ -282,17 +298,21 @@ export class AgentLoop {
           await updateRunStep(actionStep.id, {
             status: toolResult.success ? 'completed' : 'failed',
             tool_output: { result: toolResult.output, error: toolResult.error },
+            error_message: toolResult.error,
             duration_ms: toolResult.duration_ms,
           });
 
           const updatedActionStep: RunStep = {
             ...actionStep,
             status: toolResult.success ? 'completed' : 'failed',
-            tool_output: { result: toolResult.output },
+            tool_output: { result: toolResult.output, error: toolResult.error },
+            error_message: toolResult.error,
             duration_ms: toolResult.duration_ms,
           };
           state.steps.push(updatedActionStep);
           emitStep({ event: 'step', run_id: runId, step: updatedActionStep });
+
+          if (checkCancelled()) break;
 
           // ── OBSERVE PHASE: Feed result back to LLM ───────────
           const observationContent = toolResult.success
@@ -339,6 +359,10 @@ export class AgentLoop {
         }
       }
 
+      if (checkCancelled()) {
+        break;
+      }
+
       if (!stepSucceeded && state.phase !== 'done') {
         // All retries exhausted
         runFailed = true;
@@ -362,11 +386,52 @@ export class AgentLoop {
       }
     }
 
+    // ── Handle cancellation ───────────────────────────────────
+    if (checkCancelled()) {
+      await updateAgentRun(runId, {
+        status: 'cancelled',
+        completed_at: new Date().toISOString(),
+        total_cost_usd: totalCostUsd,
+        total_tokens: totalTokens,
+      });
+
+      emitRunStatus({
+        event: 'run_status',
+        run_id: runId,
+        status: 'cancelled',
+        total_cost_usd: totalCostUsd,
+        total_tokens: totalTokens,
+      });
+
+      console.log(`[AgentLoop] Run ${runId} cancelled. Steps: ${state.step_index}, Cost: $${totalCostUsd.toFixed(6)}`);
+
+      return {
+        run_id: runId,
+        status: 'cancelled',
+        total_steps: state.step_index,
+        total_cost_usd: totalCostUsd,
+        total_tokens: totalTokens,
+      };
+    }
+
     // ── Handle max iterations exceeded ───────────────────────
     if (state.step_index >= MAX_ITERATIONS && state.phase !== 'done') {
       runFailed = true;
       failureReason = `Reached maximum iteration limit (${MAX_ITERATIONS}). Task may be incomplete.`;
       state.phase = 'failed';
+
+      const maxIterStep = await createRunStep({
+        run_id: runId,
+        step_index: state.step_index * 10 + 9,
+        step_type: 'error',
+        content: failureReason,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        cost_usd: 0,
+        status: 'failed',
+        error_message: failureReason,
+      });
+      emitStep({ event: 'step', run_id: runId, step: maxIterStep });
     }
 
     // 5. Finalize run in DB

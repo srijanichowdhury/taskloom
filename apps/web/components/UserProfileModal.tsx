@@ -10,7 +10,7 @@ interface UserProfileModalProps {
 }
 
 export default function UserProfileModal({ isOpen, onClose }: UserProfileModalProps) {
-  const { user, signOut } = useAuth();
+  const { user, signOut, guestRunCount, maxGuestRuns } = useAuth();
 
   if (!isOpen || !user) return null;
 
@@ -71,26 +71,42 @@ export default function UserProfileModal({ isOpen, onClose }: UserProfileModalPr
 
         {/* Header Avatar */}
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-          <div
-            style={{
-              width: '68px',
-              height: '68px',
-              borderRadius: '50%',
-              background: user.is_guest
-                ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                : 'linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%)',
-              margin: '0 auto 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '28px',
-              color: '#ffffff',
-              boxShadow: '0 0 25px rgba(139, 92, 246, 0.4)',
-              fontWeight: 700,
-            }}
-          >
-            {user.display_name.charAt(0).toUpperCase()}
-          </div>
+          {user.picture ? (
+            <img
+              src={user.picture}
+              alt={user.display_name}
+              style={{
+                width: '68px',
+                height: '68px',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                margin: '0 auto 14px',
+                border: '2px solid rgba(139, 92, 246, 0.5)',
+                boxShadow: '0 0 25px rgba(139, 92, 246, 0.35)',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '68px',
+                height: '68px',
+                borderRadius: '50%',
+                background: user.is_guest
+                  ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                  : 'linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%)',
+                margin: '0 auto 14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '28px',
+                color: '#ffffff',
+                boxShadow: '0 0 25px rgba(139, 92, 246, 0.4)',
+                fontWeight: 700,
+              }}
+            >
+              {user.display_name.charAt(0).toUpperCase()}
+            </div>
+          )}
           <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#f8fafc', margin: '0 0 4px' }}>
             {user.display_name}
           </h2>
@@ -126,6 +142,21 @@ export default function UserProfileModal({ isOpen, onClose }: UserProfileModalPr
               <div style={{ color: '#f8fafc', fontWeight: 500 }}>{formatRelativeTime(user.created_at)}</div>
             </div>
           </div>
+
+          {user.is_guest && (
+            <div style={{ paddingTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
+                <span style={{ color: '#94a3b8' }}>Guest Trial Runs</span>
+                <span style={{ color: '#fcd34d', fontWeight: 600 }}>{guestRunCount} / {maxGuestRuns} used</span>
+              </div>
+              <div className="progress-bar-track">
+                <div
+                  className="progress-bar-fill"
+                  style={{ width: `${Math.min(100, (guestRunCount / maxGuestRuns) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Sign Out Button */}

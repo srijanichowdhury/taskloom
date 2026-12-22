@@ -10,7 +10,7 @@ import {
 
 export class GeminiProvider extends BaseLLMProvider {
   readonly providerName = 'gemini' as const;
-  readonly defaultModel = 'gemini-3.6-flash';
+  readonly defaultModel = 'gemini-2.5-flash';
 
   private client: GoogleGenerativeAI;
 

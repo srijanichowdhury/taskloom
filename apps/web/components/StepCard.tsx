@@ -19,6 +19,8 @@ import {
   DollarSign,
   Terminal,
   Code,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 interface StepCardProps {
@@ -50,24 +52,33 @@ export default function StepCard({ step, index }: StepCardProps) {
   const [expanded, setExpanded] = useState(
     step.step_type === 'final' || step.step_type === 'error' || step.step_type === 'thought' || step.step_type === 'action'
   );
+  const [copiedFinal, setCopiedFinal] = useState(false);
 
   const isRunning = step.status === 'running';
   const hasCost = step.cost_usd > 0;
-  const hasToolData = step.tool_name && (step.tool_input || step.tool_output);
+  const isActionStep = step.step_type === 'action';
+  const hasToolData = isActionStep && step.tool_name && (step.tool_input || step.tool_output);
 
   // Extract raw output string
   const getToolOutputString = (): string => {
     if (!step.tool_output) return '';
     if (typeof step.tool_output === 'object') {
       const obj = step.tool_output as { result?: string; error?: string };
-      if (obj.result != null) return stripAnsiCodes(String(obj.result));
-      if (obj.error != null) return stripAnsiCodes(String(obj.error));
+      if (obj.result && obj.error) return stripAnsiCodes(`${obj.result}\n\n[Error]: ${obj.error}`);
+      if (obj.result) return stripAnsiCodes(String(obj.result));
+      if (obj.error) return stripAnsiCodes(String(obj.error));
       return stripAnsiCodes(JSON.stringify(step.tool_output, null, 2));
     }
     return stripAnsiCodes(String(step.tool_output));
   };
 
   const outputText = getToolOutputString();
+
+  const handleCopyFinal = () => {
+    navigator.clipboard.writeText(stripAnsiCodes(step.content));
+    setCopiedFinal(true);
+    setTimeout(() => setCopiedFinal(false), 2000);
+  };
 
   return (
     <div
@@ -194,10 +205,25 @@ export default function StepCard({ step, index }: StepCardProps) {
         <div style={{ padding: '0 20px 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
           {/* Main content */}
           <div style={{ marginTop: '16px' }}>
+            {step.step_type === 'final' && step.content && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
+                <button
+                  type="button"
+                  onClick={handleCopyFinal}
+                  className="btn-secondary"
+                  style={{ padding: '5px 12px', fontSize: '12px', borderRadius: '8px' }}
+                >
+                  {copiedFinal ? <Check size={13} style={{ color: '#34d399' }} /> : <Copy size={13} />}
+                  <span>{copiedFinal ? 'Copied!' : 'Copy Answer'}</span>
+                </button>
+              </div>
+            )}
             {isRunning && !step.content ? (
               <span className="typing-cursor" style={{ color: '#c4b5fd' }}>
                 Agent processing step
               </span>
+            ) : step.step_type === 'observation' ? (
+              <CodeBlockWithCopy language="observation" code={step.content} />
             ) : (
               <MarkdownRenderer content={stripAnsiCodes(step.content)} />
             )}

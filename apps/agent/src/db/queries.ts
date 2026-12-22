@@ -1,4 +1,4 @@
-import { AgentRun, RunStep, ToolCall, CostRecord, LLMProvider, RunStatus } from '@taskloom/shared';
+import { AgentRun, RunStep, ToolCall, CostRecord, LLMProvider, RunStatus, RunStats } from '@taskloom/shared';
 import { db } from './client';
 
 // ============================================================
@@ -75,28 +75,74 @@ export async function getAgentRun(runId: string): Promise<AgentRun | null> {
 export async function listAgentRuns(
   userId?: string,
   limit = 50,
-  offset = 0
-): Promise<{ runs: AgentRun[]; total: number }> {
-  let countQuery = 'SELECT COUNT(*)::int AS total FROM agent_runs';
-  let dataQuery = 'SELECT * FROM agent_runs';
+  offset = 0,
+  filters?: { status?: RunStatus; search?: string }
+): Promise<{ runs: AgentRun[]; total: number; stats: RunStats }> {
+  const conditions: string[] = [];
   const params: any[] = [];
 
   if (userId) {
-    countQuery += ' WHERE user_id = $1';
-    dataQuery += ' WHERE user_id = $1';
     params.push(userId);
+    conditions.push(`user_id = $${params.length}`);
   }
 
+  // Stats across ALL runs for this user (unfiltered by status/search so cards always reflect user's full summary)
+  const statsWhere = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const statsQuery = `
+    SELECT
+      COUNT(*)::int AS total_runs,
+      COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_runs,
+      COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_runs,
+      COUNT(*) FILTER (WHERE status IN ('queued', 'running'))::int AS running_runs,
+      COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancelled_runs,
+      COALESCE(SUM(total_cost_usd), 0)::float AS total_cost_usd,
+      COALESCE(SUM(total_tokens), 0)::int AS total_tokens
+    FROM agent_runs
+    ${statsWhere}
+  `;
+  const statsRes = await db.query(statsQuery, params);
+  const rawStats = statsRes.rows[0] ?? {};
+  const stats: RunStats = {
+    total_runs: Number(rawStats.total_runs ?? 0),
+    completed_runs: Number(rawStats.completed_runs ?? 0),
+    failed_runs: Number(rawStats.failed_runs ?? 0),
+    running_runs: Number(rawStats.running_runs ?? 0),
+    cancelled_runs: Number(rawStats.cancelled_runs ?? 0),
+    total_cost_usd: Number(rawStats.total_cost_usd ?? 0),
+    total_tokens: Number(rawStats.total_tokens ?? 0),
+  };
+
+  if (filters?.status) {
+    params.push(filters.status);
+    conditions.push(`status = $${params.length}`);
+  }
+
+  if (filters?.search && filters.search.trim().length > 0) {
+    params.push(`%${filters.search.trim()}%`);
+    conditions.push(`goal ILIKE $${params.length}`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const countQuery = `SELECT COUNT(*)::int AS total FROM agent_runs ${whereClause}`;
   const countRes = await db.query(countQuery, params);
   const total = countRes.rows[0]?.total ?? 0;
 
-  dataQuery += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
-  params.push(limit, offset);
-
-  const dataRes = await db.query(dataQuery, params);
+  const dataParams = [...params, limit, offset];
+  const dataQuery = `
+    SELECT * FROM agent_runs
+    ${whereClause}
+    ORDER BY created_at DESC
+    LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+  `;
+  const dataRes = await db.query(dataQuery, dataParams);
   const runs = dataRes.rows.map(formatAgentRun);
 
-  return { runs, total };
+  return { runs, total, stats };
+}
+
+export async function deleteAgentRun(runId: string): Promise<boolean> {
+  const res = await db.query('DELETE FROM agent_runs WHERE id = $1 RETURNING id', [runId]);
+  return (res.rowCount ?? 0) > 0;
 }
 
 export async function cancelAgentRun(runId: string): Promise<void> {
@@ -135,7 +181,7 @@ export async function createRunStep(params: Omit<RunStep, 'id' | 'created_at'>):
 
 export async function updateRunStep(
   stepId: string,
-  updates: Partial<Pick<RunStep, 'status' | 'error_message' | 'tool_output' | 'duration_ms' | 'prompt_tokens' | 'completion_tokens' | 'cost_usd'>>
+  updates: Partial<Pick<RunStep, 'content' | 'status' | 'error_message' | 'tool_output' | 'duration_ms' | 'prompt_tokens' | 'completion_tokens' | 'cost_usd'>>
 ): Promise<void> {
   const formattedUpdates: Record<string, any> = { ...updates };
   if (formattedUpdates.tool_output !== undefined) {
