@@ -36,10 +36,11 @@ const PROVIDER_OPTIONS: SelectOption[] = [
 
 const MODEL_OPTIONS: Record<LLMProvider, SelectOption[]> = {
   gemini: [
-    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)', badge: 'Fastest' },
-    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Complex Reasoning)' },
-    { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
+    { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Recommended)', badge: 'Fastest' },
+    { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+    { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+    { value: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
+    { value: 'gemini-pro-latest', label: 'Gemini Pro Latest (Complex Reasoning)' },
   ],
   openai: [
     { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast, cheap)', badge: 'Low Cost' },
@@ -51,7 +52,7 @@ export default function GoalInput() {
   const router = useRouter();
   const [goal, setGoal] = useState('');
   const [provider, setProvider] = useState<LLMProvider>('gemini');
-  const [model, setModel] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);

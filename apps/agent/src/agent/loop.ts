@@ -136,27 +136,31 @@ export class AgentLoop {
       let stepSucceeded = false;
       let lastError: string | undefined;
 
+      let thoughtStep: RunStep | null = null;
+
       // Retry loop for transient LLM errors
       for (let attempt = 0; attempt < MAX_RETRIES_PER_STEP; attempt++) {
         if (checkCancelled()) break;
         try {
           // ── PLAN/REFLECT PHASE: Call LLM ─────────────────────
-          const thoughtStep = await createRunStep({
-            run_id: runId,
-            step_index: state.step_index * 10,      // leave gap for sub-steps
-            step_type: 'thought',
-            content: '...',                          // placeholder while LLM runs
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            cost_usd: 0,
-            status: 'running',
-          });
+          if (!thoughtStep) {
+            thoughtStep = await createRunStep({
+              run_id: runId,
+              step_index: state.step_index * 10,      // leave gap for sub-steps
+              step_type: 'thought',
+              content: '...',                          // placeholder while LLM runs
+              prompt_tokens: 0,
+              completion_tokens: 0,
+              cost_usd: 0,
+              status: 'running',
+            });
 
-          emitStep({
-            event: 'step',
-            run_id: runId,
-            step: { ...thoughtStep, content: 'Thinking...' },
-          });
+            emitStep({
+              event: 'step',
+              run_id: runId,
+              step: { ...thoughtStep, content: 'Thinking...' },
+            });
+          }
 
           const { decision, llmResponse } = await this.planner.plan(
             conversationHistory,
@@ -355,6 +359,22 @@ export class AgentLoop {
           if (attempt < MAX_RETRIES_PER_STEP - 1) {
             // Brief wait before retry
             await new Promise(res => setTimeout(res, 1000 * (attempt + 1)));
+          } else if (thoughtStep) {
+            await updateRunStep(thoughtStep.id, {
+              content: `Step failed: ${lastError}`,
+              status: 'failed',
+              error_message: lastError,
+            });
+            emitStep({
+              event: 'step',
+              run_id: runId,
+              step: {
+                ...thoughtStep,
+                content: `Step failed: ${lastError}`,
+                status: 'failed',
+                error_message: lastError,
+              },
+            });
           }
         }
       }

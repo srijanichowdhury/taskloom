@@ -85,7 +85,7 @@ app.get('/health', async (_req, res) => {
 // ── POST /api/runs — Create and start a new agent run ────────
 app.post('/api/runs', async (req: Request, res: Response) => {
   try {
-    const { goal, llm_provider = 'gemini', model = 'gemini-2.5-flash', user_id } = req.body;
+    const { goal, llm_provider = 'gemini', model = 'gemini-3.5-flash-lite', user_id } = req.body;
 
     if (!goal || typeof goal !== 'string' || goal.trim().length === 0) {
       return res.status(400).json({ error: 'goal is required and must be a non-empty string' });

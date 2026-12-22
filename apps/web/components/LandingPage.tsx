@@ -298,7 +298,7 @@ export default function LandingPage() {
           {[
             { icon: <Container size={24} style={{ color: '#06b6d4' }} />, title: 'Docker Sandboxes', desc: 'Secure environment for code execution with memory & CPU limits.' },
             { icon: <Globe size={24} style={{ color: '#38bdf8' }} />, title: 'Web Search Tool', desc: 'Autonomous web research, live query searching, and summaries.' },
-            { icon: <RefreshCw size={24} style={{ color: '#c4b5fd' }} />, title: 'Auto-Failover LLM', desc: 'Seamless router supporting Gemini 2.5 Flash/Pro and OpenAI GPT-4o.' },
+            { icon: <RefreshCw size={24} style={{ color: '#c4b5fd' }} />, title: 'Auto-Failover LLM', desc: 'Seamless router supporting Gemini 3.5 Flash-Lite / 3.6 Flash and OpenAI GPT-4o.' },
             { icon: <Radio size={24} style={{ color: '#34d399' }} />, title: 'Live Streaming', desc: 'Websocket streaming of thought, action, and observation steps.' },
             { icon: <DollarSign size={24} style={{ color: '#fcd34d' }} />, title: 'Cost Analytics', desc: 'Transparent token usage breakdown and USD cost tracking.' },
             { icon: <History size={24} style={{ color: '#a78bfa' }} />, title: 'Run History', desc: 'Full searchable logs, step replays, and execution traces.' },
