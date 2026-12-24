@@ -1,4 +1,4 @@
-import { LLMMessage, LLMResponse, AgentDecision } from '@taskloom/shared';
+import { LLMMessage, LLMResponse, AgentDecision, LLMProvider } from '@taskloom/shared';
 import { getLLMRouter } from '../llm/router';
 import { BaseTool, formatToolsForPrompt } from '../tools/base';
 
@@ -42,7 +42,7 @@ ALWAYS respond in this exact JSON format (no markdown, no code fences):
 export interface PlannerOptions {
   model: string;
   maxIterations: number;
-  preferredProvider?: 'openai' | 'gemini';
+  preferredProvider?: LLMProvider;
 }
 
 export class AgentPlanner {

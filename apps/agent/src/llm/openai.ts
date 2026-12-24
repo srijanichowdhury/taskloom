@@ -10,7 +10,7 @@ import {
 
 export class OpenAIProvider extends BaseLLMProvider {
   readonly providerName = 'openai' as const;
-  readonly defaultModel = 'gpt-4o-mini';
+  readonly defaultModel = 'gpt-6.2-sol';
 
   private client: OpenAI;
 
@@ -25,12 +25,14 @@ export class OpenAIProvider extends BaseLLMProvider {
 
   async complete(options: LLMCallOptions): Promise<LLMResponse> {
     const model = options.model || this.defaultModel;
+    const usesMaxCompletionTokens = model.startsWith('gpt-5') || model.startsWith('gpt-6') || model.startsWith('o');
     try {
       const response = await this.client.chat.completions.create({
         model,
         messages: options.messages as OpenAI.Chat.ChatCompletionMessageParam[],
-        temperature: options.temperature ?? 0.2,
-        max_tokens: options.maxTokens ?? 4096,
+        ...(usesMaxCompletionTokens
+          ? { max_completion_tokens: options.maxTokens ?? 4096 }
+          : { temperature: options.temperature ?? 0.2, max_tokens: options.maxTokens ?? 4096 }),
       });
 
       const content = response.choices[0]?.message?.content ?? '';

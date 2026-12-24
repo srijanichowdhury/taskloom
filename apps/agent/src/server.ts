@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import { createServer } from 'http';
 import cors from 'cors';
-import { RunStatus } from '@taskloom/shared';
+import { RunStatus, LLMProvider } from '@taskloom/shared';
 import { initSocketServer, emitRunStatus } from './socket/server';
 import { AgentLoop } from './agent/loop';
 import { getLLMRouter } from './llm/router';
@@ -23,6 +23,7 @@ import {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_STATUSES: RunStatus[] = ['queued', 'running', 'completed', 'failed', 'cancelled'];
+const VALID_PROVIDERS: LLMProvider[] = ['openai', 'gemini', 'anthropic'];
 
 function getAllowedOrigins(): string[] {
   const raw = process.env.FRONTEND_URL ?? 'http://localhost:3000';
@@ -86,6 +87,7 @@ app.get('/health', async (_req, res) => {
 app.post('/api/runs', async (req: Request, res: Response) => {
   try {
     const { goal, llm_provider = 'gemini', model = 'gemini-3.5-flash-lite', user_id } = req.body;
+    const provider: LLMProvider = VALID_PROVIDERS.includes(llm_provider) ? llm_provider : 'gemini';
 
     if (!goal || typeof goal !== 'string' || goal.trim().length === 0) {
       return res.status(400).json({ error: 'goal is required and must be a non-empty string' });
@@ -107,7 +109,7 @@ app.post('/api/runs', async (req: Request, res: Response) => {
     const initialRun = await createAgentRun({
       user_id: userId,
       goal: goal.trim(),
-      llm_provider: llm_provider as 'openai' | 'gemini',
+      llm_provider: provider,
       model,
     });
 
@@ -127,7 +129,7 @@ app.post('/api/runs', async (req: Request, res: Response) => {
             runId,
             goal: goal.trim(),
             userId,
-            llmProvider: llm_provider as 'openai' | 'gemini',
+            llmProvider: provider,
             model,
             isCancelled: () => cancelled,
           });

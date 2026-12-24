@@ -10,7 +10,7 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancell
 export type StepType = 'thought' | 'action' | 'observation' | 'reflection' | 'plan' | 'error' | 'final';
 
 // ── LLM Providers ────────────────────────────────────────────
-export type LLMProvider = 'openai' | 'gemini';
+export type LLMProvider = 'openai' | 'gemini' | 'anthropic';
 
 // ── Agent Run (matches agent_runs table) ─────────────────────
 export interface AgentRun {

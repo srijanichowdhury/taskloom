@@ -31,20 +31,28 @@ const EXAMPLE_GOALS = [
 
 const PROVIDER_OPTIONS: SelectOption[] = [
   { value: 'gemini', label: 'Google Gemini' },
+  { value: 'anthropic', label: 'Anthropic Claude' },
   { value: 'openai', label: 'OpenAI' },
 ];
 
 const MODEL_OPTIONS: Record<LLMProvider, SelectOption[]> = {
   gemini: [
     { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Recommended)', badge: 'Fastest' },
-    { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+    { value: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', badge: 'New' },
+    { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview (Reasoning)' },
     { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
-    { value: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
-    { value: 'gemini-pro-latest', label: 'Gemini Pro Latest (Complex Reasoning)' },
+  ],
+  anthropic: [
+    { value: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (Recommended)', badge: 'Balanced' },
+    { value: 'claude-opus-5-6', label: 'Claude Opus 5.6 (Flagship Agent)' },
+    { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (Fast & Light)' },
+    { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
   ],
   openai: [
-    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast, cheap)', badge: 'Low Cost' },
-    { value: 'gpt-4o', label: 'GPT-4o (Powerful)' },
+    { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (Recommended)', badge: 'Balanced' },
+    { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (Flagship)' },
+    { value: 'gpt-5-mini', label: 'GPT-5 Mini (Fast)' },
+    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Legacy Low Cost)' },
   ],
 };
 

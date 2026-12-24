@@ -2,6 +2,7 @@ import { LLMProvider, LLMResponse } from '@taskloom/shared';
 import { BaseLLMProvider, LLMCallOptions, LLMRateLimitError, LLMError } from './base';
 import { OpenAIProvider } from './openai';
 import { GeminiProvider } from './gemini';
+import { AnthropicProvider } from './anthropic';
 
 // ============================================================
 // LLM Router — Provider-Agnostic Abstraction with Auto-Failover
@@ -25,20 +26,10 @@ export class LLMRouter {
   private providers: Map<LLMProvider, ProviderState> = new Map();
   private preferredProvider: LLMProvider;
 
-  constructor(preferredProvider: LLMProvider = 'openai') {
+  constructor(preferredProvider: LLMProvider = 'gemini') {
     this.preferredProvider = preferredProvider;
 
     // Register all available providers
-    try {
-      this.providers.set('openai', {
-        provider: new OpenAIProvider(),
-        rateLimitedUntil: null,
-        consecutiveFailures: 0,
-      });
-    } catch (e) {
-      console.warn('[LLMRouter] OpenAI provider unavailable:', e instanceof Error ? e.message : e);
-    }
-
     try {
       this.providers.set('gemini', {
         provider: new GeminiProvider(),
@@ -49,8 +40,28 @@ export class LLMRouter {
       console.warn('[LLMRouter] Gemini provider unavailable:', e instanceof Error ? e.message : e);
     }
 
+    try {
+      this.providers.set('anthropic', {
+        provider: new AnthropicProvider(),
+        rateLimitedUntil: null,
+        consecutiveFailures: 0,
+      });
+    } catch (e) {
+      console.warn('[LLMRouter] Anthropic provider unavailable:', e instanceof Error ? e.message : e);
+    }
+
+    try {
+      this.providers.set('openai', {
+        provider: new OpenAIProvider(),
+        rateLimitedUntil: null,
+        consecutiveFailures: 0,
+      });
+    } catch (e) {
+      console.warn('[LLMRouter] OpenAI provider unavailable:', e instanceof Error ? e.message : e);
+    }
+
     if (this.providers.size === 0) {
-      throw new Error('No LLM providers are configured. Set OPENAI_API_KEY and/or GOOGLE_GEMINI_API_KEY.');
+      throw new Error('No LLM providers are configured. Set GOOGLE_GEMINI_API_KEY, ANTHROPIC_API_KEY, and/or OPENAI_API_KEY.');
     }
   }
 
@@ -78,12 +89,15 @@ export class LLMRouter {
       });
   }
 
-  private resolveModelForProvider(provider: BaseLLMProvider, requestedModel: string): string {
+  resolveModelForProvider(provider: BaseLLMProvider, requestedModel: string): string {
     const lower = (requestedModel || '').toLowerCase();
     if (provider.providerName === 'gemini' && !lower.startsWith('gemini')) {
       return provider.defaultModel;
     }
-    if (provider.providerName === 'openai' && lower.startsWith('gemini')) {
+    if (provider.providerName === 'anthropic' && !lower.startsWith('claude')) {
+      return provider.defaultModel;
+    }
+    if (provider.providerName === 'openai' && (lower.startsWith('gemini') || lower.startsWith('claude'))) {
       return provider.defaultModel;
     }
     return requestedModel || provider.defaultModel;
@@ -124,15 +138,15 @@ export class LLMRouter {
           console.warn(`[LLMRouter] ${providerName} rate limited — failing over`);
         } else if (err instanceof LLMError) {
           state.consecutiveFailures++;
-          let cleanMsg = err.message
-            .replace(/(sk-[a-zA-Z0-9_-]{10,}|AIza[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
+          const cleanMsg = err.message
+            .replace(/(sk-ant-[a-zA-Z0-9_-]{10,}|sk-[a-zA-Z0-9_-]{10,}|AIza[a-zA-Z0-9_-]{10,}|AQ\.[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
             .split('\n')[0];
           errors.push(`${providerName}: ${cleanMsg}`);
           console.error(`[LLMRouter] ${providerName} error:`, cleanMsg);
         } else {
           state.consecutiveFailures++;
-          let cleanMsg = String(err)
-            .replace(/(sk-[a-zA-Z0-9_-]{10,}|AIza[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
+          const cleanMsg = String(err)
+            .replace(/(sk-ant-[a-zA-Z0-9_-]{10,}|sk-[a-zA-Z0-9_-]{10,}|AIza[a-zA-Z0-9_-]{10,}|AQ\.[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
             .split('\n')[0];
           errors.push(`${providerName}: ${cleanMsg}`);
         }

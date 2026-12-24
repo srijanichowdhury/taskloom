@@ -6,6 +6,9 @@ process.env.GOOGLE_GEMINI_API_KEY = process.env.GOOGLE_GEMINI_API_KEY || 'AIzaTe
 
 const { AgentPlanner } = require('../dist/agent/planner.js');
 const { calculateCost } = require('../dist/llm/base.js');
+const { LLMRouter } = require('../dist/llm/router.js');
+const { GeminiProvider } = require('../dist/llm/gemini.js');
+const { AnthropicProvider } = require('../dist/llm/anthropic.js');
 const { HttpCallTool } = require('../dist/tools/http_call.js');
 const { CodeExecutionTool } = require('../dist/tools/code_exec.js');
 
@@ -83,6 +86,15 @@ describe('calculateCost', () => {
     assert.equal(Number(cost.toFixed(4)), 0.375);
   });
 
+  it('computes accurate USD cost for claude-sonnet-5-6', () => {
+    const cost = calculateCost('claude-sonnet-5-6', {
+      prompt_tokens: 1_000_000,
+      completion_tokens: 1_000_000,
+      total_tokens: 2_000_000,
+    });
+    assert.equal(Number(cost.toFixed(4)), 18);
+  });
+
   it('returns 0 for unknown models', () => {
     const cost = calculateCost('unknown-model', {
       prompt_tokens: 1000,
@@ -90,6 +102,21 @@ describe('calculateCost', () => {
       total_tokens: 2000,
     });
     assert.equal(cost, 0);
+  });
+});
+
+describe('LLMRouter cross-provider model fallback', () => {
+  it('maps cross-provider model IDs to each fallback provider default model', () => {
+    process.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || 'sk-ant-testdummykey123456';
+    const router = new LLMRouter('gemini');
+    const gemini = new GeminiProvider();
+    const anthropic = new AnthropicProvider();
+
+    assert.equal(router.resolveModelForProvider(gemini, 'claude-sonnet-5-6'), 'gemini-3.5-flash-lite');
+    assert.equal(router.resolveModelForProvider(gemini, 'gpt-6.2-sol'), 'gemini-3.5-flash-lite');
+    assert.equal(router.resolveModelForProvider(gemini, 'gemini-3-flash-preview'), 'gemini-3-flash-preview');
+    assert.equal(router.resolveModelForProvider(anthropic, 'gemini-3.5-flash-lite'), 'claude-sonnet-5-6');
+    assert.equal(router.resolveModelForProvider(anthropic, 'claude-opus-5-6'), 'claude-opus-5-6');
   });
 });
 
